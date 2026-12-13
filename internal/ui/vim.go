@@ -3,8 +3,8 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // vimArea is a text area with vim's two modes, so esc goes to normal mode instead of throwing the text
@@ -30,22 +30,20 @@ type cmdLine struct {
 func (c *cmdLine) open() { c.on, c.text, c.msg = true, "", "" }
 
 // key is one key typed at the prompt. unsaved: there's something :q would throw away.
-func (c *cmdLine) key(k tea.KeyMsg, unsaved bool) vimAction {
-	switch k.Type {
-	case tea.KeyEsc:
+func (c *cmdLine) key(k tea.KeyPressMsg, unsaved bool) vimAction {
+	switch k.String() {
+	case "esc":
 		c.on = false
-	case tea.KeyBackspace:
+	case "backspace":
 		if c.text == "" {
 			c.on = false
 		} else {
 			r := []rune(c.text)
 			c.text = string(r[:len(r)-1])
 		}
-	case tea.KeySpace:
+	case "space":
 		c.text += " "
-	case tea.KeyRunes:
-		c.text += string(k.Runes)
-	case tea.KeyEnter:
+	case "enter":
 		c.on = false
 		switch cmd := strings.TrimSpace(c.text); cmd {
 		case "":
@@ -61,6 +59,8 @@ func (c *cmdLine) key(k tea.KeyMsg, unsaved bool) vimAction {
 		default:
 			c.msg = F("E492: Not an editor command: %s", cmd)
 		}
+	default:
+		c.text += k.Text
 	}
 	return vimNone
 }
@@ -94,22 +94,22 @@ func newVimArea(placeholder string) vimArea {
 
 // keys turns vim's into the text area's own (see textarea.DefaultKeyMap).
 var (
-	left      = tea.KeyMsg{Type: tea.KeyLeft}
-	right     = tea.KeyMsg{Type: tea.KeyRight}
-	up        = tea.KeyMsg{Type: tea.KeyUp}
-	down      = tea.KeyMsg{Type: tea.KeyDown}
-	lineStart = tea.KeyMsg{Type: tea.KeyHome}
-	lineEnd   = tea.KeyMsg{Type: tea.KeyEnd}
-	wordNext  = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}, Alt: true}
-	wordPrev  = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}, Alt: true}
-	top       = tea.KeyMsg{Type: tea.KeyCtrlHome}
-	bottom    = tea.KeyMsg{Type: tea.KeyCtrlEnd}
-	delChar   = tea.KeyMsg{Type: tea.KeyDelete}
-	delToEnd  = tea.KeyMsg{Type: tea.KeyCtrlK}
-	newline   = tea.KeyMsg{Type: tea.KeyEnter}
+	left      = tea.KeyPressMsg{Code: tea.KeyLeft}
+	right     = tea.KeyPressMsg{Code: tea.KeyRight}
+	up        = tea.KeyPressMsg{Code: tea.KeyUp}
+	down      = tea.KeyPressMsg{Code: tea.KeyDown}
+	lineStart = tea.KeyPressMsg{Code: tea.KeyHome}
+	lineEnd   = tea.KeyPressMsg{Code: tea.KeyEnd}
+	wordNext  = tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt}
+	wordPrev  = tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt}
+	top       = tea.KeyPressMsg{Code: tea.KeyHome, Mod: tea.ModCtrl}
+	bottom    = tea.KeyPressMsg{Code: tea.KeyEnd, Mod: tea.ModCtrl}
+	delChar   = tea.KeyPressMsg{Code: tea.KeyDelete}
+	delToEnd  = tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}
+	newline   = tea.KeyPressMsg{Code: tea.KeyEnter}
 )
 
-var normalMoves = map[string][]tea.KeyMsg{
+var normalMoves = map[string][]tea.KeyPressMsg{
 	"h": {left}, "left": {left}, "l": {right}, "right": {right},
 	"k": {up}, "up": {up}, "j": {down}, "down": {down},
 	"0": {lineStart}, "^": {lineStart}, "$": {lineEnd},
@@ -119,12 +119,12 @@ var normalMoves = map[string][]tea.KeyMsg{
 }
 
 // insertWith: the keys that start inserting, and where the cursor goes first.
-var insertWith = map[string][]tea.KeyMsg{
+var insertWith = map[string][]tea.KeyPressMsg{
 	"i": nil, "a": {right}, "I": {lineStart}, "A": {lineEnd},
 	"o": {lineEnd, newline}, "O": {lineStart, newline, up},
 }
 
-func (v *vimArea) send(keys ...tea.KeyMsg) {
+func (v *vimArea) send(keys ...tea.KeyPressMsg) {
 	for _, k := range keys {
 		v.Model, _ = v.Model.Update(k)
 	}
@@ -132,7 +132,13 @@ func (v *vimArea) send(keys ...tea.KeyMsg) {
 
 // update handles a key in either mode and says whether to send or cancel.
 func (v *vimArea) update(msg tea.Msg) (vimAction, tea.Cmd) {
-	k, isKey := msg.(tea.KeyMsg)
+	if paste, ok := msg.(tea.PasteMsg); ok && vimKeys && v.normal {
+		if v.cmd.on {
+			v.cmd.text += paste.Content
+		}
+		return vimNone, nil
+	}
+	k, isKey := msg.(tea.KeyPressMsg)
 	if !isKey {
 		var cmd tea.Cmd
 		v.Model, cmd = v.Model.Update(msg)
@@ -178,7 +184,7 @@ func (v *vimArea) update(msg tea.Msg) (vimAction, tea.Cmd) {
 		if !last {
 			v.send(delChar) // the next line moves up into its place
 		} else if v.Line() > 0 {
-			v.send(tea.KeyMsg{Type: tea.KeyBackspace}, lineStart) // the last line: back onto the one above
+			v.send(tea.KeyPressMsg{Code: tea.KeyBackspace}, lineStart) // the last line: back onto the one above
 		}
 	case pending == "q" && key == "q":
 		return vimCancel, nil

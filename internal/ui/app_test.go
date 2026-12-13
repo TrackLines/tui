@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/tracklines/tui/internal/api"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,9 +12,11 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/tracklines/tui/internal/api"
 	"github.com/tracklines/tui/internal/drafts"
 	"github.com/tracklines/tui/internal/i18n"
 	"github.com/tracklines/tui/internal/update"
@@ -276,24 +277,24 @@ func pump(a *app, cmd tea.Cmd, depth int) {
 
 func press(a *app, keys ...string) {
 	for _, k := range keys {
-		var msg tea.KeyMsg
+		var msg tea.KeyPressMsg
 		switch k {
 		case "enter":
-			msg = tea.KeyMsg{Type: tea.KeyEnter}
+			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
 		case "esc":
-			msg = tea.KeyMsg{Type: tea.KeyEsc}
+			msg = tea.KeyPressMsg{Code: tea.KeyEsc}
 		case "tab":
-			msg = tea.KeyMsg{Type: tea.KeyTab}
+			msg = tea.KeyPressMsg{Code: tea.KeyTab}
 		case "right":
-			msg = tea.KeyMsg{Type: tea.KeyRight}
+			msg = tea.KeyPressMsg{Code: tea.KeyRight}
 		case "ctrl+s":
-			msg = tea.KeyMsg{Type: tea.KeyCtrlS}
+			msg = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 		case "ctrl+u":
-			msg = tea.KeyMsg{Type: tea.KeyCtrlU}
+			msg = tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
 		case "ctrl+o":
-			msg = tea.KeyMsg{Type: tea.KeyCtrlO}
+			msg = tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
 		default:
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+			msg = tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 		}
 		_, cmd := a.Update(msg)
 		pump(a, cmd, 0)
@@ -323,7 +324,7 @@ func find(calls []string, prefix string) string {
 
 func expect(t *testing.T, a *app, want ...string) {
 	t.Helper()
-	v := a.View()
+	v := ansi.Strip(a.View().Content)
 	for _, w := range want {
 		if !strings.Contains(v, w) {
 			t.Fatalf("screen lacks %q:\n%s", w, v)
@@ -391,10 +392,10 @@ func TestProjectPageShiftBOpensBacklogFromAnyRow(t *testing.T) {
 
 func TestShiftBDoesNothingOutsideProjectPage(t *testing.T) {
 	a, calls := start(t)
-	beforeView, beforeCalls := a.View(), len(*calls)
+	beforeView, beforeCalls := a.View().Content, len(*calls)
 	press(a, "B")
-	if a.View() != beforeView || len(*calls) != beforeCalls {
-		t.Fatalf("Shift+B changed a non-project screen:\n%s", a.View())
+	if a.View().Content != beforeView || len(*calls) != beforeCalls {
+		t.Fatalf("Shift+B changed a non-project screen:\n%s", a.View().Content)
 	}
 }
 
@@ -419,7 +420,7 @@ func TestCreatingTickets(t *testing.T) {
 	// a backlog ticket: no estimate asked for
 	press(a, "esc", "j", "enter", "n")
 	expect(t, a, "New ticket")
-	if strings.Contains(a.View(), "Estimate") {
+	if strings.Contains(a.View().Content, "Estimate") {
 		t.Fatal("backlog form asks for an estimate")
 	}
 	press(a, "Spike", "ctrl+s")
@@ -518,8 +519,8 @@ func TestMoveKeyDoesNothingOutsideBacklog(t *testing.T) {
 	a, calls := start(t)
 	before := len(*calls)
 	press(a, "m")
-	if len(*calls) != before || strings.Contains(a.View(), "Move TL-") {
-		t.Fatalf("m triggered outside backlog: calls=%v\n%s", (*calls)[before:], a.View())
+	if len(*calls) != before || strings.Contains(a.View().Content, "Move TL-") {
+		t.Fatalf("m triggered outside backlog: calls=%v\n%s", (*calls)[before:], a.View().Content)
 	}
 }
 
@@ -536,8 +537,8 @@ func TestSearchFromATicket(t *testing.T) {
 func TestBacklogTicketsResolveInPlace(t *testing.T) {
 	a, calls := start(t)
 	press(a, "j", "enter") // TL-2, in the backlog
-	if !strings.Contains(a.View(), "x close/won") {
-		t.Fatalf("backlog ticket offers no resolve:\n%s", a.View())
+	if !strings.Contains(a.View().Content, "x close/won") {
+		t.Fatalf("backlog ticket offers no resolve:\n%s", a.View().Content)
 	}
 	press(a, "x", "j", "enter") // open the picker, choose Won't do, resolve
 	if c := strings.Join(*calls, "\n"); !strings.Contains(c, `POST /api/tickets/t2/resolve {"reason":"","resolution":"wont_do"}`) {
@@ -548,8 +549,8 @@ func TestBacklogTicketsResolveInPlace(t *testing.T) {
 	// a board ticket has a Done column instead, so x does nothing there
 	a2, calls2 := start(t)
 	press(a2, "enter") // TL-1, on the Web board
-	if strings.Contains(a2.View(), "x close/won") {
-		t.Fatalf("board ticket offers resolve:\n%s", a2.View())
+	if strings.Contains(a2.View().Content, "x close/won") {
+		t.Fatalf("board ticket offers resolve:\n%s", a2.View().Content)
 	}
 	n := len(*calls2)
 	press(a2, "x")
@@ -722,8 +723,8 @@ func TestDoneTicketsArentAssigned(t *testing.T) {
 	a.stack = append(a.stack, &ticketView{id: "t1"})
 	pump(a, msgOf(loadedMsg{"ticket:t1", ticketData{t: Ticket{ID: "t1", Key: "TL-1", Title: "Shipped", Done: true}}, nil}), 0)
 	expect(t, a, "done")
-	if strings.Contains(a.View(), "a assign") {
-		t.Fatalf("done ticket offers assigning:\n%s", a.View())
+	if strings.Contains(a.View().Content, "a assign") {
+		t.Fatalf("done ticket offers assigning:\n%s", a.View().Content)
 	}
 	n := len(*calls)
 	press(a, "a")
@@ -743,7 +744,7 @@ func TestQuitting(t *testing.T) {
 	}
 	a, _ := start(t)
 	press(a, "enter") // TL-1
-	if _, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); isQuit(cmd) {
+	if _, cmd := a.Update(tea.KeyPressMsg{Code: 'q', Text: "q"}); isQuit(cmd) {
 		t.Fatal("q on a ticket quit")
 	} else {
 		pump(a, cmd, 0)
@@ -752,15 +753,15 @@ func TestQuitting(t *testing.T) {
 		t.Fatalf("q didn't go back: %d screens", len(a.stack))
 	}
 	press(a, "enter")
-	if _, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Q")}); !isQuit(cmd) {
+	if _, cmd := a.Update(tea.KeyPressMsg{Code: 'Q', Text: "Q"}); !isQuit(cmd) {
 		t.Fatal("Q on a ticket didn't quit")
 	}
 	press(a, "esc")
-	if _, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); !isQuit(cmd) {
+	if _, cmd := a.Update(tea.KeyPressMsg{Code: 'q', Text: "q"}); !isQuit(cmd) {
 		t.Fatal("q at the top didn't quit")
 	}
 	press(a, "/")
-	if _, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Q")}); isQuit(cmd) {
+	if _, cmd := a.Update(tea.KeyPressMsg{Code: 'Q', Text: "Q"}); isQuit(cmd) {
 		t.Fatal("Q while typing quit")
 	}
 }
@@ -805,8 +806,8 @@ func TestSearchKeyOneResultOpens(t *testing.T) {
 	a, _ := start(t)
 	press(a, "/", "TL-2", "enter")
 	expect(t, a, "Idea")
-	if strings.Contains(a.View(), "Search: TL-2") {
-		t.Fatalf("list shown:\n%s", a.View())
+	if strings.Contains(a.View().Content, "Search: TL-2") {
+		t.Fatalf("list shown:\n%s", a.View().Content)
 	}
 	press(a, "esc")
 	expect(t, a, "My work")
@@ -861,17 +862,17 @@ func TestVimEditing(t *testing.T) {
 	type_ := func(s string) {
 		for _, r := range s {
 			if r == '\n' {
-				v.update(tea.KeyMsg{Type: tea.KeyEnter})
+				v.update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			} else {
-				v.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+				v.update(tea.KeyPressMsg{Code: r, Text: string(r)})
 			}
 		}
 	}
 	keys := func(ks ...string) {
 		for _, k := range ks {
-			msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+			msg := tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 			if k == "esc" {
-				msg = tea.KeyMsg{Type: tea.KeyEsc}
+				msg = tea.KeyPressMsg{Code: tea.KeyEsc}
 			}
 			v.update(msg)
 		}
@@ -885,15 +886,19 @@ func TestVimEditing(t *testing.T) {
 	if v.Value() != "one" {
 		t.Fatalf("dd last: %q", v.Value())
 	}
+	v.update(tea.PasteMsg{Content: "ignored in normal mode"})
+	if v.Value() != "one" {
+		t.Fatalf("paste in normal mode: %q", v.Value())
+	}
 	keys("o")
-	type_("two")
+	v.update(tea.PasteMsg{Content: "two"})
 	keys("esc", "O")
 	type_("1.5")
 	keys("esc", "0", "x")
 	if v.Value() != "one\n.5\ntwo" {
 		t.Fatalf("o, O, 0, x: %q", v.Value())
 	}
-	if action, _ := v.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); action != vimNone || v.pending != "q" {
+	if action, _ := v.update(tea.KeyPressMsg{Code: 'q', Text: "q"}); action != vimNone || v.pending != "q" {
 		t.Fatal("q with text quit straight away")
 	}
 }
@@ -1002,8 +1007,8 @@ func TestMyWorkShowsRunningSessions(t *testing.T) {
 	// nothing running: no section, and tab is just the ticket sections
 	liveRunning = false
 	press(a, "r")
-	if strings.Contains(a.View(), "Running now") {
-		t.Fatalf("ended sessions still shown:\n%s", a.View())
+	if strings.Contains(a.View().Content, "Running now") {
+		t.Fatalf("ended sessions still shown:\n%s", a.View().Content)
 	}
 	expect(t, a, "tab my work/created by me/mentions ·")
 }
@@ -1100,7 +1105,7 @@ func TestStandardKeys(t *testing.T) {
 	}
 	press(a, "e")
 	expect(t, a, "ctrl+s save · esc cancel")
-	if strings.Contains(a.View(), "-- NORMAL --") || strings.Contains(a.View(), "-- INSERT --") {
+	if strings.Contains(a.View().Content, "-- NORMAL --") || strings.Contains(a.View().Content, "-- INSERT --") {
 		t.Fatal("standard keys show vim modes")
 	}
 	press(a, "esc") // nothing changed: straight out
@@ -1110,14 +1115,14 @@ func TestStandardKeys(t *testing.T) {
 // Your most used projects become tabs 3–5 (TL-477), from a count kept on this machine only.
 func TestMostUsedProjectTabs(t *testing.T) {
 	a, _ := start(t)
-	if strings.Contains(a.View(), " 3 ") {
-		t.Fatalf("a project tab with no history:\n%s", a.View())
+	if strings.Contains(a.View().Content, " 3 ") {
+		t.Fatalf("a project tab with no history:\n%s", a.View().Content)
 	}
 	press(a, "3") // no third tab yet: nothing happens
 	expect(t, a, "My work")
 	press(a, "2", "enter") // open TrackLines
 	expect(t, a, "TrackLines")
-	if strings.Contains(a.View(), " 3 TrackLines ") {
+	if strings.Contains(a.View().Content, " 3 TrackLines ") {
 		t.Fatal("the tabs reordered while inside the project")
 	}
 	press(a, "1") // back to My work: now it's a tab
@@ -1213,7 +1218,7 @@ func TestScrollingATitle(t *testing.T) {
 	}}
 	a.stack = []view{v}
 	row := func(key string) string {
-		for _, l := range strings.Split(a.View(), "\n") {
+		for _, l := range strings.Split(a.View().Content, "\n") {
 			if strings.Contains(l, key) {
 				return l
 			}
@@ -1272,8 +1277,8 @@ func TestSubTicketsAndParent(t *testing.T) {
 	expect(t, a, "Sub-tickets")
 	press(a, "tab", "enter")
 	expect(t, a, "TL-2", "Idea")
-	if strings.Contains(a.View(), "Sub-tickets") {
-		t.Fatalf("a ticket without sub-tickets shows the section:\n%s", a.View())
+	if strings.Contains(a.View().Content, "Sub-tickets") {
+		t.Fatalf("a ticket without sub-tickets shows the section:\n%s", a.View().Content)
 	}
 	press(a, "esc")
 	expect(t, a, "TL-1  Fix login") // back on the parent (reloaded fresh)
@@ -1324,8 +1329,8 @@ func TestAttachmentsOpenInTheSystemViewer(t *testing.T) {
 	a.stack = append(a.stack, &ticketView{id: "t2"})
 	pump(a, a.top().load(a), 0)
 	expect(t, a, "TL-2")
-	if strings.Contains(a.View(), "Attachments") {
-		t.Fatalf("a ticket without files shows the section:\n%s", a.View())
+	if strings.Contains(a.View().Content, "Attachments") {
+		t.Fatalf("a ticket without files shows the section:\n%s", a.View().Content)
 	}
 }
 
@@ -1342,7 +1347,7 @@ func TestFileSize(t *testing.T) {
 func TestFooterPinnedAndCommentBoxFills(t *testing.T) {
 	a, _ := start(t) // 120×40
 	lastLine := func() (int, string) {
-		lines := strings.Split(a.View(), "\n")
+		lines := strings.Split(a.View().Content, "\n")
 		return len(lines), lines[len(lines)-1]
 	}
 	n, foot := lastLine()
@@ -1477,8 +1482,8 @@ func TestFormerMemberOnATicket(t *testing.T) {
 	delete(a.people, "user_1")
 	press(a, "enter")
 	expect(t, a, "Former member")
-	if strings.Contains(a.View(), "user_1") {
-		t.Fatalf("raw id shown:\n%s", a.View())
+	if strings.Contains(a.View().Content, "user_1") {
+		t.Fatalf("raw id shown:\n%s", a.View().Content)
 	}
 }
 
@@ -1508,7 +1513,7 @@ func TestTicketHistory(t *testing.T) {
 	expect(t, a, "History of TL-1", "Resolved: won’t do", "by TrackLin.es", "Moved to Web · To do", "by Sam Doe", "Into the backlog", "by Alex Roe")
 	// TL-681: every change, not just stages; text says only that it changed
 	expect(t, a, "Assigned to Alex Roe", "Changed priority medium → urgent, edited the title", "Commented")
-	v := a.View()
+	v := a.View().Content
 	if !(strings.Index(v, "Resolved") < strings.Index(v, "Moved to") && strings.Index(v, "Moved to") < strings.Index(v, "Into the backlog")) {
 		t.Fatalf("not newest first:\n%s", v)
 	}
@@ -1753,11 +1758,11 @@ func TestByPriority(t *testing.T) {
 
 	v := &listView{tag: "", allItems: []Ticket{{Key: "x", Priority: "low"}, {Key: "y", Priority: "urgent"}}}
 	v.applyFilters(&app{})
-	v.update(&app{}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	v.update(&app{}, tea.KeyPressMsg{Code: 's', Text: "s"})
 	if v.sort != "priority" || v.items[0].Key != "y" || !strings.Contains(v.help(), "sort by priority") {
 		t.Fatalf("s on My work: %q %v", v.sort, v.items)
 	}
-	v.update(&app{}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	v.update(&app{}, tea.KeyPressMsg{Code: 's', Text: "s"})
 	if v.sort != "" || v.items[0].Key != "x" {
 		t.Fatalf("s again: %q %v", v.sort, v.items)
 	}

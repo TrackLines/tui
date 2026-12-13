@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/tracklines/tui/internal/api"
 	"github.com/tracklines/tui/internal/config"
@@ -341,7 +341,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.status, a.loading = ok.Render(msg.text), true
 		return a, a.top().load(a) // show it as it is now
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return a, a.quit()
 		}
@@ -402,7 +402,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-func (a *app) View() string {
+func (a *app) View() tea.View {
 	var head []string
 	for i, t := range a.tabs() {
 		label := fmt.Sprintf(" %d %s ", i+1, t)
@@ -426,7 +426,10 @@ func (a *app) View() string {
 	body := strings.Join(head, " ") + "\n\n" + strings.TrimRight(a.top().render(a), "\n")
 	// the footer sits on the window's last lines, not wherever the screen happens to end (TL-523)
 	gap := max(1, a.height-lipgloss.Height(body)-lipgloss.Height(foot)+1)
-	return body + strings.Repeat("\n", gap) + foot
+	v := tea.NewView(body + strings.Repeat("\n", gap) + foot)
+	v.AltScreen = true
+	v.ReportFocus = true
+	return v
 }
 
 // quit leaves any session being followed first (briefly: quitting mustn't hang), then quits.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/tracklines/tui/internal/config"
 )
 
@@ -88,7 +88,7 @@ func TestSavedViewsWorkflowAndTyping(t *testing.T) {
 		t.Fatalf("restore: %T", a.top())
 	}
 	expect(t, a, "Renamed", "urgent")
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
 	pump(a, cmd, 0)
 	if list.filterSummary() != "" || len(list.items) == 0 {
 		t.Fatal("clear failed")
@@ -119,7 +119,10 @@ func TestSavedViewsFailureAndDuplicate(t *testing.T) {
 	source := &listView{tag: "mywork", heading: "My work"}
 	picker := &savedViews{source: source}
 	a := &app{stack: []view{source, picker}}
-	press(a, "s", "Example", "enter", "s", "Example", "enter")
+	press(a, "s")
+	_, cmd := a.Update(tea.PasteMsg{Content: "Example"})
+	pump(a, cmd, 0)
+	press(a, "enter", "s", "Example", "enter")
 	if len(picker.views) != 1 || picker.input == nil || picker.err == "" {
 		t.Fatal("duplicate silently overwrote")
 	}
@@ -166,11 +169,11 @@ func TestFilterEditorCancelClearAndValidation(t *testing.T) {
 	editor := newFilterEditor(list)
 	a := &app{stack: []view{list, editor}}
 	editor.inputs[3].SetValue("nonsense")
-	_, cmd := editor.update(a, tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := editor.update(a, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd != nil || a.status == "" || list.filters.Type != "bug" {
 		t.Fatal("invalid filter applied")
 	}
-	editor.update(a, tea.KeyMsg{Type: tea.KeyCtrlX})
+	editor.update(a, tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
 	for _, input := range editor.inputs {
 		if input.Value() != "" {
 			t.Fatal("clear left a field")
@@ -179,7 +182,7 @@ func TestFilterEditorCancelClearAndValidation(t *testing.T) {
 	if list.filters.Type != "bug" {
 		t.Fatal("editing changed applied filters before enter")
 	}
-	_, cmd = editor.update(a, tea.KeyMsg{Type: tea.KeyEsc})
+	_, cmd = editor.update(a, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if _, ok := cmd().(popMsg); !ok {
 		t.Fatal("cancel did not go back")
 	}

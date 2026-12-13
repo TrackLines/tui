@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/tracklines/tui/internal/api"
 	"github.com/tracklines/tui/internal/config"
@@ -125,7 +125,7 @@ func (v *listView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		if first && v.query != "" && validKey.MatchString(strings.TrimSpace(v.query)) && len(v.items) == 1 {
 			return v, msgOf(replaceMsg{v: &ticketView{id: v.items[0].ID}})
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		k := msg.String()
 		if cursorKeys(k, &v.cursor, len(v.items)) {
 			v.hscroll = 0 // a new row starts at the beginning of its title
@@ -374,7 +374,7 @@ func (v *homeView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		}
 		v.focusValid()
 		return v, tea.Batch(cmds...)
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "tab", "shift+tab":
 			o := v.order()
@@ -468,7 +468,7 @@ func (v *searchView) load(a *app) tea.Cmd {
 }
 
 func (v *searchView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	if k, isKey := msg.(tea.KeyMsg); isKey {
+	if k, isKey := msg.(tea.KeyPressMsg); isKey {
 		switch k.String() {
 		case "esc":
 			return v, msgOf(popMsg{})
@@ -512,7 +512,7 @@ func (v *gotoView) load(a *app) tea.Cmd {
 var validKey = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-[0-9]+$`)
 
 func (v *gotoView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	if k, isKey := msg.(tea.KeyMsg); isKey {
+	if k, isKey := msg.(tea.KeyPressMsg); isKey {
 		switch k.String() {
 		case "esc":
 			return v, msgOf(popMsg{})
@@ -568,7 +568,7 @@ func (v *projectsView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 			}
 			a.usage.Prune(ids) // gone, or another organization's: no longer a favourite
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if cursorKeys(msg.String(), &v.cursor, len(v.items)) {
 			return v, nil
 		}
@@ -621,7 +621,7 @@ func (v *projectView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		if s, isSession := msg.data.(*Session); isSession && msg.tag == "running:refinement:"+v.id {
 			v.refinement = s
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if v.project == nil {
 			return v, nil
 		}
@@ -710,7 +710,7 @@ func (v *boardView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 				v.row = min(v.row, max(len(b.Columns[v.col].Tickets)-1, 0))
 			}
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if v.board == nil || len(v.board.Columns) == 0 {
 			return v, nil
 		}
@@ -919,8 +919,8 @@ func (v *ticketView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 	case loadedMsg:
 		if d, isTicket := msg.data.(ticketData); isTicket && msg.tag == "ticket:"+v.id {
 			v.ticket, v.comments, v.files, v.flag = &d.t, d.comments, d.files, d.flag
-			at := v.view.YOffset // a reload (r, back, or in the background: TL-649) keeps your place
-			v.view = viewport.New(a.width, a.rows())
+			at := v.view.YOffset() // a reload (r, back, or in the background: TL-649) keeps your place
+			v.view = viewport.New(viewport.WithWidth(a.width), viewport.WithHeight(a.rows()))
 			v.view.SetContent(v.detail(a))
 			v.view.SetYOffset(at)
 			if v.ticking {
@@ -937,7 +937,7 @@ func (v *ticketView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		tick := v.timeboxTickCmd() // re-arm; render() recomputes detail() with the current time
 		v.ticking = tick != nil
 		return v, tick
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if v.ticket == nil {
 			return v, nil
 		}
@@ -1211,7 +1211,8 @@ func (v *ticketView) render(a *app) string {
 	if v.ticket == nil {
 		return ""
 	}
-	v.view.Width, v.view.Height = a.width, a.rows()
+	v.view.SetWidth(a.width)
+	v.view.SetHeight(a.rows())
 	v.view.SetContent(v.detail(a)) // names may have arrived, or the window changed
 	return v.view.View()
 }
@@ -1267,7 +1268,7 @@ type resolveView struct {
 func (v *resolveView) load(a *app) tea.Cmd { a.loading = false; return nil }
 
 func (v *resolveView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	if msg, isKey := msg.(tea.KeyMsg); isKey {
+	if msg, isKey := msg.(tea.KeyPressMsg); isKey {
 		if cursorKeys(msg.String(), &v.cursor, 2) {
 			return v, nil
 		}
@@ -1337,7 +1338,7 @@ func (v *moveView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		case Board:
 			v.board, v.cursor = &d, 0
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		k := msg.String()
 		if cursorKeys(k, &v.cursor, len(v.rows())) || k != "enter" || len(v.rows()) == 0 {
 			return v, nil
@@ -1688,8 +1689,17 @@ func (f *formView) save(a *app, attach bool) tea.Cmd {
 }
 
 func (f *formView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	k, isKey := msg.(tea.KeyMsg)
+	k, isKey := msg.(tea.KeyPressMsg)
 	if !isKey {
+		if paste, ok := msg.(tea.PasteMsg); ok && vimKeys && f.field != fieldDescription {
+			if f.cmd.on {
+				f.cmd.text += paste.Content
+				return f, nil
+			}
+			if f.field != fieldTitle || !f.typingTitle {
+				return f, nil
+			}
+		}
 		var cmd tea.Cmd
 		if f.field == fieldTitle {
 			f.title, cmd = f.title.Update(msg)
@@ -1768,7 +1778,7 @@ func (f *formView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 				f.title.CursorEnd()
 			}
 		}
-	case "left", "right", "h", "l", " ":
+	case "left", "right", "h", "l", "space":
 		f.choose(key)
 	case "H", "L", "x", "delete", "backspace", "shift+left", "shift+right":
 		if f.field == fieldDue {
@@ -1808,7 +1818,7 @@ func (f *formView) choose(key string) {
 // stepDue moves a due date: l/→ a day later, h/← a day earlier, L/H a week, x/delete clears it. From
 // no date, later starts tomorrow and earlier today (TL-640).
 func stepDue(due, key string, now time.Time) string {
-	days := map[string]int{"l": 1, "right": 1, " ": 1, "h": -1, "left": -1, "L": 7, "shift+right": 7, "H": -7, "shift+left": -7}
+	days := map[string]int{"l": 1, "right": 1, "space": 1, "h": -1, "left": -1, "L": 7, "shift+right": 7, "H": -7, "shift+left": -7}
 	d, ok := days[key]
 	switch {
 	case key == "x" || key == "delete" || key == "backspace":
@@ -1837,7 +1847,7 @@ func cycleOptional(value, maxValue, direction int) int {
 
 // standardKey is the form with standard keys (keys = standard): no modes, typing goes into the
 // focused field, ←/→ change a choice, esc cancels (twice once something's typed).
-func (f *formView) standardKey(k tea.KeyMsg) (view, tea.Cmd) {
+func (f *formView) standardKey(k tea.KeyPressMsg) (view, tea.Cmd) {
 	if k.String() == "esc" {
 		if f.pendingQ || !f.changed() {
 			return f, msgOf(popMsg{})
@@ -1853,7 +1863,7 @@ func (f *formView) standardKey(k tea.KeyMsg) (view, tea.Cmd) {
 	case fieldDescription:
 		_, cmd = f.description.update(k)
 	default:
-		if key := k.String(); key == "left" || key == "right" || key == "h" || key == "l" || key == " " ||
+		if key := k.String(); key == "left" || key == "right" || key == "h" || key == "l" || key == "space" ||
 			(f.field == fieldDue && (key == "shift+left" || key == "shift+right" || key == "delete" || key == "backspace")) {
 			f.choose(key)
 		}
@@ -1971,7 +1981,7 @@ func (v *labelsView) load(a *app) tea.Cmd {
 }
 
 func (v *labelsView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	k, isKey := msg.(tea.KeyMsg)
+	k, isKey := msg.(tea.KeyPressMsg)
 	if !isKey {
 		return v, nil
 	}
@@ -1980,7 +1990,7 @@ func (v *labelsView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		return v, nil
 	}
 	switch k.String() {
-	case " ", "x":
+	case "space", "x":
 		if len(labels) > 0 {
 			l := labels[v.cursor].Label
 			v.chosen[l] = !v.chosen[l]
@@ -2090,7 +2100,7 @@ func (v *draftsView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		delete(v.sending, msg.d.ID())
 	case sentMsg:
 		delete(v.sending, msg.kind+":"+msg.ticket)
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if cursorKeys(msg.String(), &v.cursor, len(list)) || len(list) == 0 {
 			return v, nil
 		}
@@ -2164,7 +2174,7 @@ func (v *historyView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		if d, ok := msg.data.([]api.ActivityEntry); ok && msg.tag == v.tag() {
 			v.entries, v.loaded = d, true
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if cursorKeys(msg.String(), &v.cursor, len(v.entries)) {
 			return v, nil
 		}

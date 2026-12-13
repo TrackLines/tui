@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/tracklines/tui/internal/config"
 	"github.com/tracklines/tui/internal/update"
@@ -40,7 +40,7 @@ func (v *aboutView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		}
 		a.updated, a.latest = msg.tag, nil
 		a.status = ok.Render(F("Updated to %s. Quit and start tracklines again to use it.", msg.tag))
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if msg.String() == "h" {
 			return v, msgOf(pushMsg{newHelp()})
 		}

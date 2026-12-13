@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/tracklines/tui/internal/desktop"
 )
 
@@ -145,7 +145,7 @@ func (v *notificationsView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 			// ponytail: the first 50; more unread than that and the header's count is the server's again on the next poll
 			a.unread = v.unread()
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		k := msg.String()
 		if cursorKeys(k, &v.cursor, len(v.items)) {
 			return v, nil

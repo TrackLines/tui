@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/tracklines/tui/internal/config"
 )
 
@@ -162,7 +162,7 @@ func newFilterEditor(list *listView) *filterEditor {
 		input := textinput.New()
 		input.SetValue(value)
 		input.CharLimit = 512
-		input.Width = 45
+		input.SetWidth(45)
 		v.inputs = append(v.inputs, input)
 	}
 	v.inputs[0].Focus()
@@ -182,7 +182,7 @@ func (v *filterEditor) render(a *app) string {
 	return b.String()
 }
 func (v *filterEditor) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	if key, ok := msg.(tea.KeyMsg); ok {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
 		switch key.String() {
 		case "esc":
 			return v, msgOf(popMsg{})
@@ -288,8 +288,13 @@ func (v *savedViews) persist(next []config.SavedFilter) bool {
 	return true
 }
 func (v *savedViews) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	key, ok := msg.(tea.KeyMsg)
+	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
+		if v.input != nil {
+			var cmd tea.Cmd
+			*v.input, cmd = v.input.Update(msg)
+			return v, cmd
+		}
 		return v, nil
 	}
 	k := key.String()
@@ -331,7 +336,7 @@ func (v *savedViews) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		v.rename = k == "r"
 		input := textinput.New()
 		input.CharLimit = 100
-		input.Width = 45
+		input.SetWidth(45)
 		if v.rename {
 			input.SetValue(v.views[v.cursor].Name)
 		}

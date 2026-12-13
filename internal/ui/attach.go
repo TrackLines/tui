@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/tracklines/tui/internal/api"
 )
@@ -53,7 +53,7 @@ func newAttach(t Ticket, files int) *attachView {
 
 func (v *attachView) load(a *app) tea.Cmd {
 	a.loading = false
-	v.input.Width = max(20, a.width-len(v.input.Prompt)-2)
+	v.input.SetWidth(max(20, a.width-len(v.input.Prompt)-2))
 	return textinput.Blink
 }
 
@@ -83,7 +83,11 @@ func (v *attachView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 			return v, msgOf(popMsg{ok.Render(F("Attached %s.", msg.name))})
 		}
 		return v, nil // the path stays, to try again
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if v.cancel != nil {
+			return v, nil
+		}
+	case tea.KeyPressMsg:
 		if v.cancel != nil { // uploading: only esc does anything
 			if msg.String() == "esc" {
 				v.cancel()

@@ -1,7 +1,7 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/tracklines/tui/internal/api"
 	"github.com/tracklines/tui/internal/i18n"

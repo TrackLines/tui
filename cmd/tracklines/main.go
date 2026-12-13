@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/tracklines/tui/internal/api"
 	"github.com/tracklines/tui/internal/config"
@@ -58,7 +58,7 @@ func main() {
 	}
 	client := &api.Client{Base: base, Key: key, HTTP: http.DefaultClient, OnFailure: reporting.APIFailure}
 	restore := reporting.Setup(version, settings.Reports)
-	_, err = tea.NewProgram(ui.New(client, ui.Options{Version: version, VimKeys: settings.VimKeys, BacklogSort: settings.BacklogSort, UpdateCheck: settings.UpdateCheck, Language: settings.Language}), tea.WithAltScreen(), tea.WithReportFocus()).Run()
+	_, err = tea.NewProgram(ui.New(client, ui.Options{Version: version, VimKeys: settings.VimKeys, BacklogSort: settings.BacklogSort, UpdateCheck: settings.UpdateCheck, Language: settings.Language})).Run()
 	if noTerminal(err) {
 		restore()
 		fmt.Fprintln(os.Stderr, noTerminalText())

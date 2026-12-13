@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/tracklines/tui/internal/api"
 )
 
@@ -38,7 +38,7 @@ func (v *blockersView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 				v.cursor = min(v.cursor, max(0, len(ticket.BlockedBy)-1))
 			}
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if cursorKeys(msg.String(), &v.cursor, len(v.ticket.BlockedBy)) {
 			return v, nil
 		}

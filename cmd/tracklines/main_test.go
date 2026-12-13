@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TL-798: started without a terminal, Bubble Tea fails to open /dev/tty; that's said plainly, not reported as a crash.

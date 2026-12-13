@@ -67,7 +67,7 @@ func TestUrgentNoticeOpensNotifications(t *testing.T) {
 		t.Fatalf("not recorded as shown: %v", *calls)
 	}
 	if _, open := a.top().(*notificationsView); !open {
-		t.Fatalf("not opened:\n%s", a.View())
+		t.Fatalf("not opened:\n%s", a.View().Content)
 	}
 	if len(d.got) != 0 {
 		t.Fatalf("an old one went to the desktop: %v", d.got)
@@ -94,7 +94,7 @@ func TestUrgentNoticeWaitsWhileTyping(t *testing.T) {
 	press(a, "esc")
 	pump(a, a.pollNotices(), 0)
 	if _, open := a.top().(*notificationsView); !open {
-		t.Fatalf("not opened after:\n%s", a.View())
+		t.Fatalf("not opened after:\n%s", a.View().Content)
 	}
 }
 

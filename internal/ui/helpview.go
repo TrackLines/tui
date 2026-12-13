@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/tracklines/tui/internal/help"
 )
@@ -55,7 +55,7 @@ func (v *helpView) load(a *app) tea.Cmd {
 }
 
 func (v *helpView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
-	if k, isKey := msg.(tea.KeyMsg); isKey {
+	if k, isKey := msg.(tea.KeyPressMsg); isKey {
 		found := v.found(a)
 		switch k.String() {
 		case "esc":

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/tracklines/tui/internal/api"
 )
 
@@ -26,7 +26,7 @@ func TestBlockerDetailsAndNavigation(t *testing.T) {
 	if !strings.Contains(v.help(), "b blockers") {
 		t.Fatal("missing shortcut hint")
 	}
-	_, cmd := v.update(a, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	_, cmd := v.update(a, tea.KeyPressMsg{Code: 'b', Text: "b"})
 	push := cmd().(pushMsg)
 	picker := push.v.(*blockersView)
 	// Render and select with the API-provided order, without changing child/file selection.
@@ -34,12 +34,12 @@ func TestBlockerDetailsAndNavigation(t *testing.T) {
 	if !strings.Contains(picker.render(a), "Other project") {
 		t.Fatal("missing cross-project context")
 	}
-	_, cmd = picker.update(a, tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = picker.update(a, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd().(pushMsg).v.(*ticketView).id != "t1" {
 		t.Fatal("wrong blocker opened")
 	}
-	picker.update(a, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
-	_, cmd = picker.update(a, tea.KeyMsg{Type: tea.KeyEnter})
+	picker.update(a, tea.KeyPressMsg{Code: 'j', Text: "j"})
+	_, cmd = picker.update(a, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd().(pushMsg).v.(*ticketView).id != "t2" {
 		t.Fatal("completed dependency cannot be opened")
 	}
@@ -66,7 +66,7 @@ func TestBlockerRefreshAndEmptyState(t *testing.T) {
 	if picker.cursor != 0 || !strings.Contains(picker.render(a), "No blocking tickets.") {
 		t.Fatal("removed blockers not handled")
 	}
-	if _, cmd := picker.update(a, tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+	if _, cmd := picker.update(a, tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatal("empty picker opened a ticket")
 	}
 	picker.update(a, loadedMsg{tag: "blockers:other", data: Ticket{ID: "other"}})
@@ -77,7 +77,7 @@ func TestBlockerRefreshAndEmptyState(t *testing.T) {
 	if strings.Contains(v.help(), "b blockers") {
 		t.Fatal("unavailable shortcut shown")
 	}
-	if _, cmd := v.update(a, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")}); cmd != nil {
+	if _, cmd := v.update(a, tea.KeyPressMsg{Code: 'b', Text: "b"}); cmd != nil {
 		t.Fatal("unblocked ticket opened picker")
 	}
 }

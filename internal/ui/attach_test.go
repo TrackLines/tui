@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TL-660: what's typed, pasted or dropped becomes a path.
@@ -156,7 +156,7 @@ func TestCancelAnUpload(t *testing.T) {
 	press(a, "u")
 	v := a.top().(*attachView)
 	v.input.SetValue(file)
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	batch, _ := cmd().(tea.BatchMsg)
 	if len(batch) != 2 {
 		t.Fatalf("enter didn't start an upload and its progress: %v", batch)
@@ -206,7 +206,7 @@ func TestAttachAtCreate(t *testing.T) {
 
 	a.stack = append(a.stack, newForm(&Ticket{ID: "t1", Key: "TL-1", Title: "Fix login"}, "p1", "", "none"))
 	pump(a, a.top().load(a), 0)
-	if strings.Contains(a.View(), "ctrl+o") {
+	if strings.Contains(a.View().Content, "ctrl+o") {
 		t.Fatal("the edit form offers ctrl+o")
 	}
 }
