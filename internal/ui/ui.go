@@ -125,6 +125,12 @@ func (a *app) tabs() []string {
 	return out
 }
 
+// helpLine is v's keys, with "1–5 tabs" as the tabs there are (TL-925).
+// ponytail: the catalogs keep "1–5" as it is; a %d in every help line when one doesn't.
+func (a *app) helpLine(v view) string {
+	return strings.Replace(v.help(), "1–5", fmt.Sprintf("1–%d", len(a.tabs())), 1)
+}
+
 func (a *app) tabView(i int) view {
 	switch {
 	case i == 1:
@@ -390,7 +396,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, msgOf(pushMsg{newSearch(q)})
 			case "?":
 				if _, already := a.top().(*aboutView); !already {
-					return a, msgOf(pushMsg{&aboutView{screenKeys: a.top().help()}})
+					return a, msgOf(pushMsg{&aboutView{screenKeys: a.helpLine(a.top())}})
 				}
 			case "D": // unsent comments and edits
 				if _, already := a.top().(*draftsView); !already {
@@ -423,7 +429,7 @@ func (a *app) View() tea.View {
 		}
 		head = append(head, label)
 	}
-	foot := muted.Render(a.top().help())
+	foot := muted.Render(a.helpLine(a.top()))
 	if a.loading {
 		foot = muted.Render(T("Loading…")+"  ") + foot
 	} else if a.status != "" {

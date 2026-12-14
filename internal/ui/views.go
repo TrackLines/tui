@@ -440,12 +440,12 @@ func (v *homeView) render(a *app) string {
 func (v *homeView) help() string {
 	var names []string
 	if len(v.live) > 0 {
-		names = append(names, T("running now"))
+		names = append(names, T("Running now"))
 	}
 	for _, i := range v.visible() {
-		names = append(names, strings.ToLower(v.sections[i].heading))
+		names = append(names, v.sections[i].heading) // as they're headed: lowercasing breaks German's nouns
 	}
-	return F("tab %s · j/k move · h/l scroll title · enter open · / search · t go to · 1–5 tabs · r reload · ? help · q quit", strings.Join(names, "/")) + T(" · F filters · V saved views · ctrl+x clear")
+	return F("tab %s · j/k move · h/l scroll title · enter open · / search · t go to · 1–5 tabs · r reload · ? help · q quit · F filters · V saved views · ctrl+x clear", strings.Join(names, "/"))
 }
 func (v *homeView) typing() bool { return false }
 
@@ -630,7 +630,7 @@ func (v *projectView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 			return v, nil
 		}
 		if msg.String() == "B" { // Shift+B jumps straight to the backlog, whatever row is selected.
-			return v, msgOf(pushMsg{&listView{tag: "backlog:" + v.id, heading: v.project.Name + " → Backlog", project: v.id, sort: backlogSort}})
+			return v, msgOf(pushMsg{v.backlog()})
 		}
 		if msg.String() == "f" && v.refinement != nil {
 			return v, msgOf(pushMsg{&followView{kind: "refinement", id: v.id, name: v.project.Name}})
@@ -643,10 +643,14 @@ func (v *projectView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 			if v.cursor < len(v.project.Boards) {
 				return v, msgOf(pushMsg{&boardView{id: v.project.Boards[v.cursor].ID, project: v.project.Name}})
 			}
-			return v, msgOf(pushMsg{&listView{tag: "backlog:" + v.id, heading: v.project.Name + " → Backlog", project: v.id, sort: backlogSort}})
+			return v, msgOf(pushMsg{v.backlog()})
 		}
 	}
 	return v, nil
+}
+
+func (v *projectView) backlog() view {
+	return &listView{tag: "backlog:" + v.id, heading: v.project.Name + " → " + T("Backlog"), project: v.id, sort: backlogSort}
 }
 
 func (v *projectView) render(a *app) string {
@@ -675,7 +679,7 @@ func (v *projectView) render(a *app) string {
 }
 
 func (v *projectView) help() string {
-	return T("j/k move · enter open · B backlog · esc/q back · Q quit")
+	return T("j/k move · enter open · B backlog · r reload · / search · ? help · esc/q back · Q quit")
 }
 func (v *projectView) typing() bool { return false }
 
@@ -791,7 +795,8 @@ func (v *boardView) render(a *app) string {
 		}
 		var rows []string
 		for _, t := range c.Tickets {
-			row := cut(t.Key+" "+t.Title, w-1)
+			mark := map[string]string{"urgent": "!! ", "high": "! "}[t.Priority] // not by colour alone (TL-925)
+			row := mark + cut(t.Key+" "+t.Title, w-1-len(mark))
 			if t.Priority == "urgent" {
 				row = warn.Render(row)
 			}
@@ -809,7 +814,7 @@ func (v *boardView) render(a *app) string {
 	}
 	more := ""
 	if v.firstShown > 0 || end < len(cols) {
-		more = muted.Render(fmt.Sprintf("  columns %d–%d of %d", v.firstShown+1, end, len(cols)))
+		more = muted.Render("  " + F("columns %d–%d of %d", v.firstShown+1, end, len(cols)))
 	}
 	title := v.board.Name
 	if v.project != "" {
@@ -857,7 +862,7 @@ func intersperse(blocks []string) []string {
 }
 
 func (v *boardView) help() string {
-	return T("h/l column · j/k ticket · enter open · H/L move ticket · n new · r reload · esc/q back") + T(" · F filters · V saved views")
+	return T("h/l column · j/k ticket · enter open · H/L move ticket · n new · r reload · / search · ? help · esc/q back") + T(" · F filters · V saved views")
 }
 func (v *boardView) typing() bool { return false }
 
@@ -1232,13 +1237,13 @@ func (v *ticketView) render(a *app) string {
 
 func (v *ticketView) help() string {
 	if v.ticket != nil && v.ticket.Done {
-		return T("j/k scroll") + " · " + v.treeHelp() + T("e edit · m move · c comment") + " · " + T("h history") + " · " + T("r reload · esc/q back")
+		return T("j/k scroll") + " · " + v.treeHelp() + T("e edit · m move · c comment") + " · " + T("h history") + " · " + T("r reload · / search · ? help · esc/q back")
 	}
 	resolve := ""
 	if v.ticket != nil && v.ticket.BoardID == nil {
 		resolve = T("x close/won’t do") + " · "
 	}
-	return T("j/k scroll") + " · " + v.treeHelp() + T("e edit · m move · c comment · a assign me / unassign") + " · " + resolve + T("h history") + " · " + T("r reload · esc/q back")
+	return T("j/k scroll") + " · " + v.treeHelp() + T("e edit · m move · c comment · a assign me / unassign") + " · " + resolve + T("h history") + " · " + T("r reload · / search · ? help · esc/q back")
 }
 
 // treeHelp is the sub-ticket/parent keys, when the ticket has either.

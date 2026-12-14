@@ -81,6 +81,7 @@ func (v *aboutView) render(a *app) string {
 	b.WriteString("\n" + bold.Render(T("Everywhere")) + "\n")
 	for _, k := range [][2]string{
 		{"1 / 2", T("My work (Created by me, Mentions) / Projects")},
+		{"3–5", T("your most used projects, once you’ve opened some")},
 		{"/", T("search everything")},
 		{"F", T("combined filters (ticket lists; boards open as a list)")},
 		{"V", T("saved views: open, save, rename or delete")},

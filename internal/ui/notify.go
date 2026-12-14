@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/tracklines/tui/internal/desktop"
 )
 
@@ -211,11 +212,15 @@ func (v *notificationsView) render(a *app) string {
 	}
 	var rows []string
 	for _, n := range v.items {
-		mark, line := "  ", cut(a.noticeLine(n), max(10, a.width-22))
+		mark, tag := "  ", ""
+		if n.Urgent && n.ReadAt == nil { // said, not only coloured (TL-925)
+			tag = priority("urgent") + " "
+		}
+		line := cut(a.noticeLine(n), max(10, a.width-22-lipgloss.Width(tag)))
 		if n.ReadAt == nil {
 			mark = "● "
 			if n.Urgent {
-				line = warn.Render(line)
+				line = tag + warn.Render(line)
 			}
 		} else {
 			line = muted.Render(line)
