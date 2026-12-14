@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tracklines/tui/internal/api"
 	"github.com/tracklines/tui/internal/config"
@@ -65,6 +66,7 @@ type app struct {
 	unread        int               // the header's count
 	unreadSeen    int               // the count the list was last fetched at; -1: fetch it next time
 	noticesSince  string            // the desktop has been told about everything up to here (RFC 3339)
+	failed        string            // the tag of the last load that failed, so its screen says so (TL-924)
 }
 
 type (
@@ -232,6 +234,16 @@ func act(done, failed string, f func(context.Context) error) tea.Cmd {
 
 func msgOf(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
 
+// loadFailed is what a screen whose data hasn't arrived shows: nothing while it's on its way, and once
+// its load (tag) has failed, that it did and r tries again, like a failed search; the error itself is
+// in the status line (TL-924).
+func loadFailed(a *app, tag string) string {
+	if a.failed != tag {
+		return ""
+	}
+	return warn.Render(T("Couldn’t load this")) + muted.Render(" · "+T("r to try again")) + "\n"
+}
+
 func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -291,11 +303,11 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case pushMsg:
 		a.stack = append(a.stack, msg.v)
-		a.status, a.loading = "", true
+		a.status, a.loading, a.failed = "", true, ""
 		return a, msg.v.load(a)
 	case replaceMsg:
 		a.stack[len(a.stack)-1] = msg.v
-		a.loading = true
+		a.loading, a.failed = true, ""
 		if msg.status != "" {
 			a.status = msg.status
 		}
@@ -311,7 +323,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadedMsg:
 		a.loading = false
 		if msg.err != nil {
-			a.status = failure(T("Couldn’t load this"), msg.err, false)
+			a.status, a.failed = failure(T("Couldn’t load this"), msg.err, false), msg.tag
 			if f, isFollow := a.top().(*followView); isFollow && f.tag() == msg.tag {
 				return a, msgOf(popMsg{a.status}) // the session ended (or went): back, saying so
 			}
@@ -423,7 +435,17 @@ func (a *app) View() tea.View {
 	if a.latest != nil {
 		head = append(head, ok.Render(" "+F("%s is out · ? to update", a.latest.Tag)))
 	}
-	body := strings.Join(head, " ") + "\n\n" + strings.TrimRight(a.top().render(a), "\n")
+	// lines are cut to the window and the keys wrapped to it, so the terminal never wraps a line the gap
+	// below didn't count, pushing the footer off screen; in a window too short for both, the body's end
+	// goes (TL-924)
+	body := fit(strings.Join(head, " ")+"\n\n"+strings.TrimRight(a.top().render(a), "\n"), a.width)
+	if a.width > 0 {
+		foot = ansi.Wrap(foot, a.width, "")
+	}
+	if over := lipgloss.Height(body) + lipgloss.Height(foot) - a.height; a.height > 0 && over > 0 {
+		ls := strings.Split(body, "\n")
+		body = strings.Join(ls[:max(1, len(ls)-over)], "\n")
+	}
 	// the footer sits on the window's last lines, not wherever the screen happens to end (TL-523)
 	gap := max(1, a.height-lipgloss.Height(body)-lipgloss.Height(foot)+1)
 	v := tea.NewView(body + strings.Repeat("\n", gap) + foot)
@@ -619,8 +641,11 @@ func where(t Ticket) string {
 	return *t.BoardName + " · " + *t.ColumnName
 }
 
-// day is "2026-10-20" from an RFC 3339 time.
+// day is "2026-10-20" from an RFC 3339 time, in local time like when (TL-924).
 func day(ts string) string {
+	if t, err := time.Parse(time.RFC3339, ts); err == nil {
+		return t.Local().Format(time.DateOnly)
+	}
 	if len(ts) >= 10 {
 		return ts[:10]
 	}
@@ -632,6 +657,18 @@ func wrap(s string, width int) string {
 		return s
 	}
 	return lipgloss.NewStyle().Width(width - 2).Render(s)
+}
+
+// fit cuts each of s's lines to width cells, styles and all; width 0 (not known yet) leaves them.
+func fit(s string, width int) string {
+	if width <= 0 {
+		return s
+	}
+	ls := strings.Split(s, "\n")
+	for i, l := range ls {
+		ls[i] = ansi.Truncate(l, width, "…")
+	}
+	return strings.Join(ls, "\n")
 }
 
 // cut shortens s to n cells, with an ellipsis.

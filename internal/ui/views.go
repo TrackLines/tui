@@ -295,8 +295,8 @@ func (v *listView) typing() bool { return false }
 
 // homeView is My work, Created by me and Mentions stacked one above the other, with any standup or
 // refinement running in the organization on top (enter follows it); tab moves between the sections.
-// A section with nothing in it isn't shown: Created by me appears only once you've raised a ticket,
-// and Mentions once someone has mentioned you (TL-490).
+// My work is always shown, saying when it's empty (TL-924); Created by me appears only once you've
+// raised a ticket, and Mentions once someone has mentioned you (TL-490).
 type homeView struct {
 	sections  [3]*listView // 0 My work, 1 Created by me, 2 Mentions
 	live      []liveSession
@@ -324,11 +324,11 @@ func (v *homeView) load(a *app) tea.Cmd {
 }
 
 // visible is the sections with something to show, in order; one still loading counts as visible so it
-// doesn't flash in and out. My work is kept even when empty until it has loaded.
+// doesn't flash in and out. My work is always kept, so a new account's home says "Nothing here." (TL-924).
 func (v *homeView) visible() []int {
 	var out []int
 	for i, s := range v.sections {
-		if !s.loaded || len(s.items) > 0 || s.filterSummary() != "" {
+		if i == 0 || !s.loaded || len(s.items) > 0 || s.filterSummary() != "" {
 			out = append(out, i)
 		}
 	}
@@ -622,6 +622,10 @@ func (v *projectView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 			v.refinement = s
 		}
 	case tea.KeyPressMsg:
+		if msg.String() == "r" { // reload, or try again when it failed to load
+			a.loading = true
+			return v, v.load(a)
+		}
 		if v.project == nil {
 			return v, nil
 		}
@@ -647,7 +651,7 @@ func (v *projectView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 
 func (v *projectView) render(a *app) string {
 	if v.project == nil {
-		return ""
+		return loadFailed(a, "project:"+v.id)
 	}
 	// names padded to the longest, so the sprints/kanban column lines up
 	width := lipgloss.Width(T("Backlog"))
@@ -712,6 +716,10 @@ func (v *boardView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		}
 	case tea.KeyPressMsg:
 		if v.board == nil || len(v.board.Columns) == 0 {
+			if msg.String() == "r" { // it failed to load: try again
+				a.loading = true
+				return v, v.load(a)
+			}
 			return v, nil
 		}
 		cols := v.board.Columns
@@ -757,10 +765,11 @@ const colWidth = 28
 
 func (v *boardView) render(a *app) string {
 	if v.board == nil {
-		return ""
+		return loadFailed(a, "board:"+v.id)
 	}
 	cols := v.board.Columns
-	fit := max(1, a.width/(colWidth+1))
+	w := max(10, min(colWidth, a.width-1)) // a narrow window gets narrower columns (TL-924)
+	fit := max(1, a.width/(w+1))
 	if v.col < v.firstShown {
 		v.firstShown = v.col
 	} else if v.col >= v.firstShown+fit {
@@ -770,7 +779,7 @@ func (v *boardView) render(a *app) string {
 	// the selected ticket in full under the board (TL-642): columns cut long titles, and h/l move
 	// between columns here, so they can't slide the title as in lists
 	selected := v.selected(a)
-	height := a.rows() - 4 - lipgloss.Height(selected)
+	height := max(1, a.rows()-4-lipgloss.Height(selected))
 	var blocks []string
 	for i := v.firstShown; i < end; i++ {
 		c := cols[i]
@@ -782,7 +791,7 @@ func (v *boardView) render(a *app) string {
 		}
 		var rows []string
 		for _, t := range c.Tickets {
-			row := cut(t.Key+" "+t.Title, colWidth-1)
+			row := cut(t.Key+" "+t.Title, w-1)
 			if t.Priority == "urgent" {
 				row = warn.Render(row)
 			}
@@ -796,7 +805,7 @@ func (v *boardView) render(a *app) string {
 		if len(rows) == 0 {
 			body = muted.Render(T("empty"))
 		}
-		blocks = append(blocks, lipgloss.NewStyle().Width(colWidth).Render(head+"\n"+body))
+		blocks = append(blocks, lipgloss.NewStyle().Width(w).Render(head+"\n"+body))
 	}
 	more := ""
 	if v.firstShown > 0 || end < len(cols) {
@@ -939,6 +948,10 @@ func (v *ticketView) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 		return v, tick
 	case tea.KeyPressMsg:
 		if v.ticket == nil {
+			if msg.String() == "r" { // it failed to load: try again
+				a.loading = true
+				return v, v.load(a)
+			}
 			return v, nil
 		}
 		t := v.ticket
@@ -1209,7 +1222,7 @@ func fileSize(n int64) string {
 
 func (v *ticketView) render(a *app) string {
 	if v.ticket == nil {
-		return ""
+		return loadFailed(a, "ticket:"+v.id)
 	}
 	v.view.SetWidth(a.width)
 	v.view.SetHeight(a.rows())

@@ -194,7 +194,9 @@ func TestAttachAtCreate(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "shot.png")
 	os.WriteFile(file, []byte("png"), 0o600)
 	press(a, "2", "enter", "enter", "n") // a new ticket on the Web board
-	expect(t, a, "ctrl+o save and attach a file")
+	if h := a.top().help(); !strings.Contains(h, "ctrl+o save and attach a file") {
+		t.Fatalf("help: %s", h)
+	}
 	press(a, "Login fails", "tab", "tab", "tab", "right", "ctrl+o")
 	expect(t, a, "Created TL-9.", "Attach a file to TL-9", "(0 on it now)")
 	a.top().(*attachView).input.SetValue(file)

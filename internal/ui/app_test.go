@@ -576,6 +576,11 @@ func TestHomeHidesEmptySections(t *testing.T) {
 	if got := h.visible(); len(got) != 1 || got[0] != 0 {
 		t.Fatalf("visible: %v", got)
 	}
+	// a new account, nothing assigned yet: My work still shows, saying so, not a blank home (TL-924)
+	h.sections[0].items = nil
+	if view := h.render(a); !strings.Contains(view, "My work") || !strings.Contains(view, "Nothing here.") {
+		t.Fatalf("empty my work hidden:\n%s", view)
+	}
 	// raise a ticket: the Created by me section and its tab appear
 	h.sections[1].items = []Ticket{{ID: "t9", Key: "TL-9", Title: "Idea"}}
 	if !strings.Contains(h.render(a), "Created by me") {
@@ -1345,10 +1350,10 @@ func TestFileSize(t *testing.T) {
 // TL-523: the footer is on the window's last line whatever the screen's height, and the comment box
 // fills the screen and follows the window.
 func TestFooterPinnedAndCommentBoxFills(t *testing.T) {
-	a, _ := start(t) // 120×40
-	lastLine := func() (int, string) {
-		lines := strings.Split(a.View().Content, "\n")
-		return len(lines), lines[len(lines)-1]
+	a, _ := start(t)                   // 120×40
+	lastLine := func() (int, string) { // the footer's lines, words only: it wraps to the window (TL-924)
+		lines := strings.Split(ansi.Strip(a.View().Content), "\n")
+		return len(lines), strings.Join(strings.Fields(strings.Join(lines[len(lines)-3:], " ")), " ")
 	}
 	n, foot := lastLine()
 	if n != 40 || !strings.Contains(foot, a.top().help()) {
@@ -1773,4 +1778,60 @@ func TestTicketShowsWhenItWasCreated(t *testing.T) {
 	a, _ := start(t)
 	press(a, "t", "TL-1", "enter")
 	expect(t, a, "Fix login", "created "+when("2026-10-20T09:30:00Z"))
+}
+
+// TL-924: in a narrow or short window nothing runs past the edge and the footer stays on the last line.
+func TestNarrowAndShortWindows(t *testing.T) {
+	a, _ := start(t)
+	check := func(w, h int) {
+		t.Helper()
+		a.Update(tea.WindowSizeMsg{Width: w, Height: h})
+		lines := strings.Split(a.View().Content, "\n")
+		if len(lines) != h {
+			t.Fatalf("%dx%d: %d lines:\n%s", w, h, len(lines), a.View().Content)
+		}
+		for _, l := range lines {
+			if lipgloss.Width(l) > w {
+				t.Fatalf("%dx%d: line wider than the window: %q", w, h, ansi.Strip(l))
+			}
+		}
+		if foot := ansi.Strip(lines[len(lines)-1]); !strings.Contains(a.top().help(), strings.TrimSpace(foot)) {
+			t.Fatalf("%dx%d: footer not last: %q", w, h, foot)
+		}
+	}
+	check(50, 20) // My work's rows
+	check(40, 8)
+	press(a, "2", "enter", "enter") // the Web board: three columns
+	check(40, 20)
+	expect(t, a, "TL-1")
+	check(30, 9) // too short for the columns' rows: they get at least one, the footer stays
+}
+
+// TL-924: a ticket, board or project that fails to load says so, and r tries again.
+func TestFailedLoadsSayRToTryAgain(t *testing.T) {
+	for v, loaded := range map[view]string{&ticketView{id: "t1"}: "Fix login", &boardView{id: "b1"}: "TL-1", &projectView{id: "p1"}: "Backlog"} {
+		a, _ := start(t)
+		a.api.Key = "tl_p_wrong"
+		_, cmd := a.Update(pushMsg{v})
+		pump(a, cmd, 0)
+		expect(t, a, "Couldn’t load this · r to try again")
+		a.api.Key = "tl_p_test"
+		press(a, "r")
+		expect(t, a, loaded)
+		if strings.Contains(ansi.Strip(a.View().Content), "r to try again") {
+			t.Fatalf("%T: still failed:\n%s", v, ansi.Strip(a.View().Content))
+		}
+	}
+}
+
+// TL-924: comment and mention dates are the local day, not UTC's.
+func TestDayIsLocal(t *testing.T) {
+	defer func(l *time.Location) { time.Local = l }(time.Local)
+	time.Local = time.FixedZone("UTC-5", -5*3600)
+	if got := day("2026-10-20T03:00:00Z"); got != "2026-10-19" {
+		t.Fatalf("day: %s", got)
+	}
+	if got := day("2026-10-20"); got != "2026-10-20" { // not a time: as it is
+		t.Fatalf("day: %s", got)
+	}
 }
