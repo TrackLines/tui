@@ -170,7 +170,7 @@ func TestFilterEditorCancelClearAndValidation(t *testing.T) {
 	a := &app{stack: []view{list, editor}}
 	editor.inputs[3].SetValue("nonsense")
 	_, cmd := editor.update(a, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if cmd != nil || a.status == "" || list.filters.Type != "bug" {
+	if cmd != nil || !strings.Contains(a.status, "Choose a listed ticket type.") || list.filters.Type != "bug" {
 		t.Fatal("invalid filter applied")
 	}
 	editor.update(a, tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
@@ -185,6 +185,10 @@ func TestFilterEditorCancelClearAndValidation(t *testing.T) {
 	_, cmd = editor.update(a, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if _, ok := cmd().(popMsg); !ok {
 		t.Fatal("cancel did not go back")
+	}
+	editor.inputs[3].SetValue("epic") // listed, though the form doesn't make them
+	if editor.update(a, tea.KeyPressMsg{Code: tea.KeyEnter}); list.filters.Type != "epic" {
+		t.Fatalf("epic refused: %s", a.status)
 	}
 }
 

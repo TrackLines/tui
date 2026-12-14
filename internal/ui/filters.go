@@ -205,12 +205,12 @@ func (v *filterEditor) update(a *app, msg tea.Msg) (view, tea.Cmd) {
 				values[i] = strings.TrimSpace(v.inputs[i].Value())
 			}
 			f := config.TicketFilters{Project: values[0], Board: values[1], Status: values[2], Type: values[3], Priority: values[4], Assignee: values[5]}
-			if f.Type != "" && !slices.Contains([]string{"bug", "feature", "task", "spike", "epic"}, f.Type) {
-				a.status = T("Choose a listed ticket type.")
+			if f.Type != "" && f.Type != "epic" && !slices.Contains(types, f.Type) { // epics are listed, not made here
+				a.status = warn.Render(T("Choose a listed ticket type."))
 				return v, nil
 			}
 			if f.Priority != "" && !slices.Contains(priorities, f.Priority) {
-				a.status = T("Choose a listed priority.")
+				a.status = warn.Render(T("Choose a listed priority."))
 				return v, nil
 			}
 			for _, label := range strings.Split(values[6], ",") {
@@ -245,7 +245,7 @@ func (v *savedViews) load(a *app) tea.Cmd {
 	var err error
 	v.views, err = config.LoadFilters(config.FiltersPath())
 	if err != nil {
-		v.err = F("Could not read saved views: %s", err.Error())
+		v.err = F("Couldn’t read saved views: %s", err.Error())
 	}
 	return nil
 }
@@ -280,7 +280,7 @@ func (v *savedViews) render(a *app) string {
 }
 func (v *savedViews) persist(next []config.SavedFilter) bool {
 	if err := config.SaveFilters(config.FiltersPath(), next); err != nil {
-		v.err = F("Could not save views: %s", err.Error())
+		v.err = F("Couldn’t save views: %s", err.Error())
 		return false
 	}
 	v.views, v.err = next, ""

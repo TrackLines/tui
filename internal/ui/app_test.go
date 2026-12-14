@@ -576,12 +576,17 @@ func TestHomeHidesEmptySections(t *testing.T) {
 	if got := h.visible(); len(got) != 1 || got[0] != 0 {
 		t.Fatalf("visible: %v", got)
 	}
+	// a new account, nothing assigned yet: My work still shows, saying so, not a blank home (TL-924)
+	h.sections[0].items = nil
+	if view := h.render(a); !strings.Contains(view, "My work") || !strings.Contains(view, "Nothing here.") {
+		t.Fatalf("empty my work hidden:\n%s", view)
+	}
 	// raise a ticket: the Created by me section and its tab appear
 	h.sections[1].items = []Ticket{{ID: "t9", Key: "TL-9", Title: "Idea"}}
 	if !strings.Contains(h.render(a), "Created by me") {
 		t.Fatal("created section didn't appear")
 	}
-	if !strings.Contains(h.help(), "created by me") {
+	if !strings.Contains(h.help(), "Created by me") { // as headed, not lowercased (TL-925)
 		t.Fatalf("help: %s", h.help())
 	}
 }
@@ -983,7 +988,7 @@ func TestMyWorkShowsRunningSessions(t *testing.T) {
 	liveRunning, liveFocus = true, nil
 	t.Cleanup(func() { liveRunning, liveFocus = false, nil })
 	a, calls := start(t)
-	expect(t, a, "Running now", "Refinement on TrackLines", "Standup on TrackLines → Web", "hosted by Alex Roe", "tab running now/my work/created by me/mentions")
+	expect(t, a, "Running now", "Refinement on TrackLines", "Standup on TrackLines → Web", "hosted by Alex Roe", "tab Running now/My work/Created by me/Mentions")
 	count := func() (n int) {
 		for _, c := range *calls {
 			if strings.HasPrefix(c, "GET /api/live/sessions ") {
@@ -1010,7 +1015,7 @@ func TestMyWorkShowsRunningSessions(t *testing.T) {
 	if strings.Contains(a.View().Content, "Running now") {
 		t.Fatalf("ended sessions still shown:\n%s", a.View().Content)
 	}
-	expect(t, a, "tab my work/created by me/mentions ·")
+	expect(t, a, "tab My work/Created by me/Mentions ·")
 }
 
 // A project's boards line up: the sprints/kanban column starts in the same place whatever the name.
@@ -1345,13 +1350,13 @@ func TestFileSize(t *testing.T) {
 // TL-523: the footer is on the window's last line whatever the screen's height, and the comment box
 // fills the screen and follows the window.
 func TestFooterPinnedAndCommentBoxFills(t *testing.T) {
-	a, _ := start(t) // 120×40
-	lastLine := func() (int, string) {
-		lines := strings.Split(a.View().Content, "\n")
-		return len(lines), lines[len(lines)-1]
+	a, _ := start(t)                   // 120×40
+	lastLine := func() (int, string) { // the footer's lines, words only: it wraps to the window (TL-924)
+		lines := strings.Split(ansi.Strip(a.View().Content), "\n")
+		return len(lines), strings.Join(strings.Fields(strings.Join(lines[len(lines)-3:], " ")), " ")
 	}
 	n, foot := lastLine()
-	if n != 40 || !strings.Contains(foot, a.top().help()) {
+	if n != 40 || !strings.Contains(foot, a.helpLine(a.top())) {
 		t.Fatalf("home: %d lines, last %q", n, foot)
 	}
 	a.stack = append(a.stack, newComment(Ticket{ID: "t1", Key: "TL-1", Title: "Fix login"}))
@@ -1773,4 +1778,100 @@ func TestTicketShowsWhenItWasCreated(t *testing.T) {
 	a, _ := start(t)
 	press(a, "t", "TL-1", "enter")
 	expect(t, a, "Fix login", "created "+when("2026-10-20T09:30:00Z"))
+}
+
+// TL-924: in a narrow or short window nothing runs past the edge and the footer stays on the last line.
+func TestNarrowAndShortWindows(t *testing.T) {
+	a, _ := start(t)
+	check := func(w, h int) {
+		t.Helper()
+		a.Update(tea.WindowSizeMsg{Width: w, Height: h})
+		lines := strings.Split(a.View().Content, "\n")
+		if len(lines) != h {
+			t.Fatalf("%dx%d: %d lines:\n%s", w, h, len(lines), a.View().Content)
+		}
+		for _, l := range lines {
+			if lipgloss.Width(l) > w {
+				t.Fatalf("%dx%d: line wider than the window: %q", w, h, ansi.Strip(l))
+			}
+		}
+		if foot := ansi.Strip(lines[len(lines)-1]); !strings.Contains(a.top().help(), strings.TrimSpace(foot)) {
+			t.Fatalf("%dx%d: footer not last: %q", w, h, foot)
+		}
+	}
+	check(50, 20) // My work's rows
+	check(40, 8)
+	press(a, "2", "enter", "enter") // the Web board: three columns
+	check(40, 20)
+	expect(t, a, "TL-1")
+	check(30, 9) // too short for the columns' rows: they get at least one, the footer stays
+}
+
+// TL-924: a ticket, board or project that fails to load says so, and r tries again.
+func TestFailedLoadsSayRToTryAgain(t *testing.T) {
+	for v, loaded := range map[view]string{&ticketView{id: "t1"}: "Fix login", &boardView{id: "b1"}: "TL-1", &projectView{id: "p1"}: "Backlog"} {
+		a, _ := start(t)
+		a.api.Key = "tl_p_wrong"
+		_, cmd := a.Update(pushMsg{v})
+		pump(a, cmd, 0)
+		expect(t, a, "Couldn’t load this · r to try again")
+		a.api.Key = "tl_p_test"
+		press(a, "r")
+		expect(t, a, loaded)
+		if strings.Contains(ansi.Strip(a.View().Content), "r to try again") {
+			t.Fatalf("%T: still failed:\n%s", v, ansi.Strip(a.View().Content))
+		}
+	}
+}
+
+// TL-924: comment and mention dates are the local day, not UTC's.
+func TestDayIsLocal(t *testing.T) {
+	defer func(l *time.Location) { time.Local = l }(time.Local)
+	time.Local = time.FixedZone("UTC-5", -5*3600)
+	if got := day("2026-10-20T03:00:00Z"); got != "2026-10-19" {
+		t.Fatalf("day: %s", got)
+	}
+	if got := day("2026-10-20"); got != "2026-10-20" { // not a time: as it is
+		t.Fatalf("day: %s", got)
+	}
+}
+
+// TL-925: urgent and high cards say so in text, not colour alone; the column range is translated.
+func TestBoardMarksPriorityInText(t *testing.T) {
+	v := &boardView{board: &Board{Name: "Web", Columns: []Column{
+		{Name: "To do", Tickets: []Ticket{{Key: "TL-1", Title: "Down", Priority: "urgent"}, {Key: "TL-2", Title: "Slow", Priority: "high"}, {Key: "TL-3", Title: "Typo", Priority: "medium"}}},
+		{Name: "Done"},
+	}}}
+	a := &app{width: 40, height: 30}
+	out := ansi.Strip(v.render(a))
+	for _, want := range []string{"!! TL-1 Down", "! TL-2 Slow", "columns 1–1 of 2"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "! TL-3") {
+		t.Fatalf("medium marked:\n%s", out)
+	}
+	i18n.Set("nl")
+	defer i18n.Set("en")
+	if out := ansi.Strip(v.render(a)); !strings.Contains(out, "kolommen 1–1 van 2") {
+		t.Fatalf("not translated:\n%s", out)
+	}
+}
+
+// TL-925: the tab keys are the tabs there are, the ? screen explains 3–5, and project, board and
+// ticket screens say where help and search are.
+func TestHelpIsDiscoverable(t *testing.T) {
+	a, _ := start(t) // no most-used projects yet: two tabs
+	expect(t, a, "1–2 tabs")
+	press(a, "?")
+	expect(t, a, "3–5", "your most used projects", "1–2 tabs")
+	press(a, "esc", "2", "enter")
+	for i, v := range []view{a.top(), &boardView{}, &ticketView{ticket: &Ticket{}}} {
+		if h := v.help(); !strings.Contains(h, "? help") || !strings.Contains(h, "/ search") {
+			t.Fatalf("%d: %s", i, h)
+		}
+	}
+	press(a, "B")
+	expect(t, a, "TrackLines → Backlog")
 }

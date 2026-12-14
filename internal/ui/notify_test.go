@@ -69,6 +69,7 @@ func TestUrgentNoticeOpensNotifications(t *testing.T) {
 	if _, open := a.top().(*notificationsView); !open {
 		t.Fatalf("not opened:\n%s", a.View().Content)
 	}
+	expect(t, a, "● urgent is giving") // said, not only coloured (TL-925)
 	if len(d.got) != 0 {
 		t.Fatalf("an old one went to the desktop: %v", d.got)
 	}
