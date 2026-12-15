@@ -11,7 +11,7 @@ require (
 	github.com/bugfixes/go-bugfixes v0.19.6
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/godbus/dbus/v5 v5.2.4
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 )
 
 require (
